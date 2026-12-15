@@ -1,0 +1,21 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.ipynb_checkpoints/
+
+# Environment & OS
+.env
+.DS_Store
+Thumbs.db
+
+# Node / React frontend
+web-dashboard/frontend/node_modules/
+web-dashboard/frontend/dist/
+web-dashboard/backend/node_modules/
+
+# Local SQLite database (regenerated via sql/ scripts)
+*.db
+*.sqlite
+*.sqlite3

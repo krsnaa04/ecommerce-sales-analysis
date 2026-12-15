@@ -1,0 +1,153 @@
+// ============================================================================
+// Power BI DAX Measures Library - E-Commerce Sales Analytics Dashboard
+// Data Model: Star Schema from dataset/processed/ (orders, order_items,
+//             products, customers, regions) + Calendar Date Table
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+// 0. CALENDAR DATE TABLE (Create via Modeling -> New Table)
+// ----------------------------------------------------------------------------
+DimDate =
+VAR MinDate = MIN ( orders[order_date] )
+VAR MaxDate = MAX ( orders[order_date] )
+RETURN
+ADDCOLUMNS (
+    CALENDAR ( MinDate, MaxDate ),
+    "Year", YEAR ( [Date] ),
+    "Quarter", "Q" & FORMAT ( [Date], "Q" ),
+    "Year-Quarter", FORMAT ( [Date], "YYYY" ) & "-Q" & FORMAT ( [Date], "Q" ),
+    "Month Number", MONTH ( [Date] ),
+    "Month Name", FORMAT ( [Date], "MMM" ),
+    "Year-Month", FORMAT ( [Date], "YYYY-MM" ),
+    "Day of Week", FORMAT ( [Date], "ddd" )
+)
+
+// ----------------------------------------------------------------------------
+// 1. CORE EXECUTIVE KPIs
+// ----------------------------------------------------------------------------
+Total Revenue =
+SUM ( order_items[sales] )
+
+Total Profit =
+SUM ( order_items[profit] )
+
+Total Units Sold =
+SUM ( order_items[quantity] )
+
+Total Orders =
+DISTINCTCOUNT ( orders[order_id] )
+
+Total Customers =
+DISTINCTCOUNT ( orders[customer_id] )
+
+Average Order Value (AOV) =
+DIVIDE ( [Total Revenue], [Total Orders], 0 )
+
+Profit Margin % =
+DIVIDE ( [Total Profit], [Total Revenue], 0 )
+
+Average Discount % =
+AVERAGE ( order_items[discount] )
+
+// ----------------------------------------------------------------------------
+// 2. TIME INTELLIGENCE & GROWTH MEASURES
+// ----------------------------------------------------------------------------
+Previous Month Revenue =
+CALCULATE (
+    [Total Revenue],
+    DATEADD ( DimDate[Date], -1, MONTH )
+)
+
+MoM Revenue Growth % =
+DIVIDE (
+    [Total Revenue] - [Previous Month Revenue],
+    [Previous Month Revenue],
+    BLANK ()
+)
+
+Previous Year Revenue =
+CALCULATE (
+    [Total Revenue],
+    SAMEPERIODLASTYEAR ( DimDate[Date] )
+)
+
+YoY Revenue Growth % =
+DIVIDE (
+    [Total Revenue] - [Previous Year Revenue],
+    [Previous Year Revenue],
+    BLANK ()
+)
+
+Running Total Revenue =
+CALCULATE (
+    [Total Revenue],
+    FILTER (
+        ALLSELECTED ( DimDate[Date] ),
+        DimDate[Date] <= MAX ( DimDate[Date] )
+    )
+)
+
+// ----------------------------------------------------------------------------
+// 3. PRODUCT PERFORMANCE & LOSS MEASURES
+// ----------------------------------------------------------------------------
+Loss-Making Line Items =
+CALCULATE (
+    COUNTROWS ( order_items ),
+    order_items[profit] < 0
+)
+
+Loss Rate % =
+DIVIDE ( [Loss-Making Line Items], COUNTROWS ( order_items ), 0 )
+
+Total Gross Loss =
+CALCULATE (
+    SUM ( order_items[profit] ),
+    order_items[profit] < 0
+)
+
+Product Revenue Rank =
+RANKX (
+    ALLSELECTED ( products[product_name] ),
+    [Total Revenue],
+    ,
+    DESC,
+    DENSE
+)
+
+// ----------------------------------------------------------------------------
+// 4. CUSTOMER ANALYTICS MEASURES
+// ----------------------------------------------------------------------------
+Average Revenue per Customer =
+DIVIDE ( [Total Revenue], [Total Customers], 0 )
+
+Repeat Customers Count =
+COUNTROWS (
+    FILTER (
+        VALUES ( orders[customer_id] ),
+        CALCULATE ( DISTINCTCOUNT ( orders[order_id] ) ) > 1
+    )
+)
+
+Repeat Customer % =
+DIVIDE ( [Repeat Customers Count], [Total Customers], 0 )
+
+Average Orders per Customer =
+DIVIDE ( [Total Orders], [Total Customers], 0 )
+
+// ----------------------------------------------------------------------------
+// 5. RETURNS & OPERATIONS MEASURES
+// ----------------------------------------------------------------------------
+Returned Orders =
+CALCULATE (
+    DISTINCTCOUNT ( orders[order_id] ),
+    orders[is_returned] = TRUE ()
+)
+
+Return Rate % =
+DIVIDE ( [Returned Orders], [Total Orders], 0 )
+
+Average Shipping Days =
+AVERAGEX (
+    orders,
+    DATEDIFF ( orders[order_date], orders[ship_date], DAY )
+)
